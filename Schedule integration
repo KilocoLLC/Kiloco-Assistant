@@ -1,0 +1,124 @@
+set -euo pipefail
+
+REPO_DIR="kiloco-assistant"
+rm -rf "$REPO_DIR"
+mkdir -p "$REPO_DIR/src/kiloco_assistant" "$REPO_DIR/tests" "$REPO_DIR/.github/workflows"
+
+# -------------------------
+# Root files
+# -------------------------
+cat > "$REPO_DIR/pyproject.toml" <<'EOF'
+[build-system]
+requires = ["hatchling>=1.24.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "kiloco-assistant"
+version = "0.1.0"
+description = "Personal Gmail + Google Calendar automation CLI for scheduling workflows."
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [{name = "Chris Yekaldo"}]
+dependencies = [
+  "typer>=0.12.3",
+  "rich>=13.7.1",
+  "python-dotenv>=1.0.1",
+  "google-api-python-client>=2.139.0",
+  "google-auth>=2.32.0",
+  "google-auth-oauthlib>=1.2.1",
+  "pydantic>=2.7.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.2.0",
+  "ruff>=0.5.5",
+]
+
+[project.scripts]
+kiloco = "kiloco_assistant.cli:app"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/kiloco_assistant"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+select = ["E","F","I","UP","B","SIM","RUF"]
+ignore = ["E501"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+EOF
+
+cat > "$REPO_DIR/README.md" <<'EOF'
+# kiloco-assistant
+
+A small, GitHub-friendly Python CLI that connects to **Gmail** + **Google Calendar** and helps you automate
+email/calendar workflows—starting with **finding availability**, **suggesting meeting times**, and **creating events**.
+
+## What it does today
+
+- OAuth sign-in and token storage (local)
+- Gmail: list recent inbox messages (metadata)
+- Calendar: free/busy query and event creation
+- Scheduling: suggest open time slots in a window
+- Email workflow: create an in-thread Gmail **draft reply** with proposed times
+
+## Repo layout
+
+- `src/kiloco_assistant/` — library + CLI
+- `tests/` — unit tests
+- `.github/workflows/ci.yml` — lint + tests
+- `Makefile` — common dev commands
+
+## Setup (local)
+
+### 1) Create Google OAuth credentials
+
+In Google Cloud Console:
+- Create a project
+- Enable **Gmail API** and **Google Calendar API**
+- Create OAuth Client ID (**Desktop app**)
+- Download the JSON credentials file
+
+> Put the file somewhere safe (e.g. `./secrets/client_secret.json`) and do NOT commit it to GitHub.
+
+### 2) Configure env
+
+Copy `.env.example` to `.env` and update paths.
+
+### Key contacts
+Set these in `.env` (used for signatures and future workflows):
+- `FOUNDER_NAME`, `FOUNDER_EMAIL`
+- `OPS_MANAGER_NAME`, `OPS_MANAGER_EMAIL`
+
+### 3) Install + run
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+cp .env.example .env
+
+# Authenticate (opens browser)
+kiloco auth --init
+
+# Optional: list calendars available to the authenticated account
+kiloco calendar list
+
+# List recent inbox messages
+kiloco gmail list --max 10
+
+# Draft a reply with proposed meeting times (creates a Gmail draft)
+kiloco gmail draft-times --id <MESSAGE_ID> --minutes 30 --days 7 --options 3
+
+# Preview without creating a draft
+kiloco gmail draft-times --id <MESSAGE_ID> --dry-run
+
+# Suggest open 30-min slots for today 9-5
+kiloco schedule suggest --minutes 30
+
+# Create a calendar event (example)
+kiloco calendar create --summary "Test Meeting" --start "2026-02-22T15:00" --minutes 30
